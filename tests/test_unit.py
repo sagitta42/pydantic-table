@@ -1,9 +1,13 @@
 import json
 
-from pydantic import Field
+from pydantic import Field, TypeAdapter
 
 from examples.models import ExampleTable
 from pydantic_table.logger import logg
+from pydantic_table.table_model.enums import (
+    _PydanticTableUndefinedType,
+    PydanticTableUndefined,
+)
 from pydantic_table.table_model.exceptions import PydanticTableTypeError
 from pydantic_table.table_model.field import ColumnField, ColumnFieldInfo
 from pydantic_table.table_model.model import TableModel
@@ -56,3 +60,22 @@ def test_row():
     logg.debug(row.column_dump())
     # all data including exta and mismatched
     logg.debug(row.data_dump())
+
+
+def test_undefined_type():
+    adapter = TypeAdapter(float | _PydanticTableUndefinedType)
+
+    obj = _PydanticTableUndefinedType()
+    logg.debug(f"Instantiated: {adapter.validate_python(obj)}")
+    logg.debug(f"Imported instance: {adapter.validate_python(PydanticTableUndefined)}")
+
+
+def test_inherit():
+    class ParentModel(TableModel):
+        id: int = ColumnField(description="ID", primary_key=True)
+
+    class ChildModel(ParentModel, table_name="child_model"):
+        name: str = ColumnField(description="Name")
+
+    child = ChildModel(id=1, name="foo")
+    logg.debug(child)

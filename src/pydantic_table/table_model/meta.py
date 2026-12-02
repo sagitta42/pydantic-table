@@ -37,8 +37,13 @@ class TableMeta(ModelMetaclass):
     Metaclass for TableModel creation.
 
     Takes care of fields hidden to user (extra, missing, and mismatched columns due to schema changes).
-    Widens annotation of each field to include PydanticTableUndefined to account for missing or mismatched columns.
     Requires model fields to be defined via ColumnField rather than standard Field.
+    Widens annotation of each field to include PydanticTableUndefined to account for missing or mismatched columns.
+    Force rebuilds pydantic model to regenerate the validation schema with updated annotations.
+    
+    NOTE:
+    - widening annotations at namespace level avoids the validation issue but ColumnFieldInfo transforms into FieldInfo
+    - widening after super().__new__() works on ColumnFieldInfo but does not update pydantic validator resulting in validation errors for PydanticTableUndefined
     """
 
     def __new__(
@@ -69,26 +74,19 @@ class TableMeta(ModelMetaclass):
         #     ]
         # )
 
-        final_annotations = {}
-
-        for base in bases:
-            base_annotations = base.__dict__.get("__annotations__", {})
-            final_annotations |= mcs._extend_annotations(base_annotations)
-
-        annotations = namespace.get("__annotations__", {})
-        final_annotations |= mcs._extend_annotations(annotations)
-
-        namespace["__annotations__"] = final_annotations
+        logg.debug(f"Namespace received in TableMeta:\n{namespace}")
 
         mcs._add_field_namespace_info(namespace, InternalAttr.table_name, table_name)
         mcs._add_field_namespace_info(namespace, InternalAttr.missing, [])
         mcs._add_field_namespace_info(namespace, InternalAttr.extra, {})
         mcs._add_field_namespace_info(namespace, InternalAttr.mismatch, {})
 
-        logg.debug(namespace)
+        logg.debug(f"Namespace with internal fields:\n{namespace}")
+
         cls = super().__new__(mcs, name, bases, namespace, **kwds)
 
-        for field_name, field_info in getattr(cls, "__pydantic_fields__", {}).items():
+        pydantic_fields = getattr(cls, "__pydantic_fields__", {})
+        for field_name, field_info in pydantic_fields.items():
             if field_name in InternalAttr.values():
                 continue
 
@@ -97,6 +95,13 @@ class TableMeta(ModelMetaclass):
                     f"{cls.__name__}.{field_name} must be declared with {ColumnField.__name__}(...), "
                     f"not Field() or a bare default (got {type(field_info).__name__})"
                 )
+
+            field_info.annotation = Union[
+                field_info.annotation, _PydanticTableUndefinedType
+            ]
+            cls.__pydantic_fields__[field_name] = field_info
+
+        cls.model_rebuild(force=True)
         return cls
 
     @classmethod
@@ -124,22 +129,4 @@ class TableMeta(ModelMetaclass):
                 default=parameter, description=AttrDescription.from_attr(field_name)
             ),
         }
-        return ret
-
-    @classmethod
-    def _extend_annotations(mcs, annotations: dict[str, Any]) -> dict[str, Any]:
-        """
-        Extend column field annotations to include PydanticTableUndefined.
-        """
-        ret = annotations.copy()
-
-        for field_name, ann in ret.items():
-            if field_name in InternalAttr.values():
-                continue
-
-            if field_name.startswith("_"):
-                continue
-
-            ret[field_name] = Union[ann, _PydanticTableUndefinedType]
-
         return ret
