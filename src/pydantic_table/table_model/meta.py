@@ -12,7 +12,7 @@ from pydantic.fields import PrivateAttr
 from pydantic_table.logger import logg
 from pydantic_table.table_model.exceptions import PydanticTableTypeError
 from pydantic_table.table_model.field import ColumnFieldInfo, ColumnField
-from pydantic_table.table_model.internal_attr import AttrDescription, InternalAttr
+from pydantic_table.table_model.enums import AttrDescription, InternalAttr
 
 
 def nested_merge(first: dict, second: dict) -> dict:

@@ -5,7 +5,7 @@ from pydantic import BaseModel, TypeAdapter, model_validator
 from pydantic_table.logger import logg
 from pydantic_table.table_model.exceptions import PydanticTableColumnError
 from pydantic_table.table_model.field import ColumnFieldInfo, get_dummy_value
-from pydantic_table.table_model.internal_attr import InternalAttr
+from pydantic_table.table_model.enums import InternalAttr
 from pydantic_table.table_model.meta import TableMeta
 from pydantic_table.utils import list_as_str
 
