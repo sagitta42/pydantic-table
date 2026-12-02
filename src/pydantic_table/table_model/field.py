@@ -1,11 +1,12 @@
-from datetime import date, datetime
 from types import UnionType
 from typing import Any, Union, Unpack, get_args, get_origin
-import uuid
 
 from pydantic import Field
 from pydantic.fields import FieldInfo
 from pydantic_core import PydanticUndefined
+
+from pydantic_table.logger import logg
+from pydantic_table.table_model.enums import _PydanticTableUndefinedType
 
 try:
     # python3.14
@@ -61,7 +62,11 @@ class ColumnFieldInfo(FieldInfo):  # type: ignore[misc]
         Extract real type from type union to cover Optional[type] case.
         """
         types = self._get_types()
-        real_types = [tp for tp in types if not tp is type(None)]
+        real_types = [
+            tp
+            for tp in types
+            if not tp is type(None) and not tp is _PydanticTableUndefinedType
+        ]
         # TODO: validator
         assert len(real_types) == 1
         return real_types[0]
@@ -89,15 +94,3 @@ def ColumnField(
 ) -> Any:
     field_info = Field(**kwargs)
     return ColumnFieldInfo.from_field_info(field_info, primary_key=primary_key)
-
-
-def get_dummy_value(column_info: ColumnFieldInfo) -> Any:
-    col_type = column_info.get_type()
-    if col_type is date or col_type is datetime:
-        ret = datetime.now().date()
-    elif col_type is uuid.UUID:
-        ret = uuid.uuid4()
-    else:
-        ret = col_type()
-
-    return ret

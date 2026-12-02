@@ -4,10 +4,10 @@ from pydantic import BaseModel, TypeAdapter, model_validator
 
 from pydantic_table.logger import logg
 from pydantic_table.table_model.exceptions import PydanticTableColumnError
-from pydantic_table.table_model.field import ColumnFieldInfo, get_dummy_value
-from pydantic_table.table_model.enums import InternalAttr
+from pydantic_table.table_model.enums import InternalAttr, PydanticTableUndefined
+from pydantic_table.table_model.field import ColumnFieldInfo
 from pydantic_table.table_model.meta import TableMeta
-from pydantic_table.utils import list_as_str
+from pydantic_table.utils import dict_as_str
 
 
 class TableModel(BaseModel, metaclass=TableMeta):
@@ -76,13 +76,13 @@ class TableModel(BaseModel, metaclass=TableMeta):
         """
         Get value of column.
 
-        Looks among existing and extra columns to recover the value.
+        Looks among existing, extra, and mismatched columns to recover the value.
         """
         if column not in self.data_dump():
             raise PydanticTableColumnError(
-                f"Column {column} does not exist in {self.table_info()}!"
-                f" Schema columns: {list_as_str(self.column_dump().keys())}"
-                f" Extra columns: {list_as_str(self.extra_data.keys())}"
+                f"Column {column} does not exist in data of {self.table_info()}!"
+                f" Schema columns: {dict_as_str(self.column_dump())}"
+                f" Extra and mismatched columns: {dict_as_str(self.extra_data)}"
             )
         ret = self.data_dump()[column]
         return ret
@@ -162,7 +162,7 @@ class TableModel(BaseModel, metaclass=TableMeta):
                     f"- column '{column_name}' missing in given data and has no default"
                 )
 
-                ret[column_name] = get_dummy_value(column_info)
+                ret[column_name] = PydanticTableUndefined
                 ret[InternalAttr.missing].append(column_name)
 
         logg.debug(f"--> Catch missing columns: {ret}")
@@ -211,7 +211,7 @@ class TableModel(BaseModel, metaclass=TableMeta):
                     )
                 except:
                     ret[InternalAttr.mismatch][column_name] = ret.pop(column_name)
-                    ret[column_name] = get_dummy_value(column_info)
+                    ret[column_name] = PydanticTableUndefined
 
         logg.debug(f"--> Catch mismatch columns: {ret}")
         return ret

@@ -3,7 +3,7 @@ import sys
 if sys.version_info >= (3, 14):
     import annotationlib
 
-from typing import Any, Type, dataclass_transform
+from typing import Any, Type, Union, dataclass_transform
 
 from pydantic import Field
 from pydantic._internal._model_construction import ModelMetaclass, NoInitField
@@ -12,7 +12,11 @@ from pydantic.fields import PrivateAttr
 from pydantic_table.logger import logg
 from pydantic_table.table_model.exceptions import PydanticTableTypeError
 from pydantic_table.table_model.field import ColumnFieldInfo, ColumnField
-from pydantic_table.table_model.enums import AttrDescription, InternalAttr
+from pydantic_table.table_model.enums import (
+    AttrDescription,
+    InternalAttr,
+    _PydanticTableUndefinedType,
+)
 
 
 def nested_merge(first: dict, second: dict) -> dict:
@@ -32,7 +36,8 @@ class TableMeta(ModelMetaclass):
     """
     Metaclass for TableModel creation.
 
-    Takes care of fields hidden to user.
+    Takes care of fields hidden to user (extra, missing, and mismatched columns due to schema changes).
+    Widens annotation of each field to include PydanticTableUndefined to account for missing or mismatched columns.
     Requires model fields to be defined via ColumnField rather than standard Field.
     """
 
@@ -63,6 +68,11 @@ class TableMeta(ModelMetaclass):
         #         "__pydantic_core_schema__",
         #     ]
         # )
+
+        annotations = namespace.get("__annotations__", {})
+        for field_name, ann in annotations.items():
+            annotations[field_name] = Union[ann, _PydanticTableUndefinedType]
+        namespace["__annotations__"] = annotations
 
         mcs._add_field_namespace_info(namespace, InternalAttr.table_name, table_name)
         mcs._add_field_namespace_info(namespace, InternalAttr.missing, [])

@@ -46,7 +46,13 @@ def test_column_field():
 
 
 def test_row():
-    row = ExampleTable(id=42, name="Alice", value=1.618, new_column="foo")
+    # new_column -> extra column (not present in model)
+    # mydatetime -> missisng column (value not given, no default, validation delayed in case of schema change)
+    # value -> mismatched column (value of incompatible type, validation delayed in case of schema change)
+    row = ExampleTable(id=42, name="Alice", value="what", new_column="foo")
+    # all fields including hidden special internal ones
     logg.debug(row.model_dump())
+    # all column fields that are not missing or mismatched
     logg.debug(row.column_dump())
+    # all data including exta and mismatched
     logg.debug(row.data_dump())
