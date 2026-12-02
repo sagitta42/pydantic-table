@@ -203,7 +203,7 @@ def insert(rows: T_TableModel | list[T_TableModel]):
                     f"Row given for table {row.table_name()} is missing column {col_name}!"
                 )
 
-        data = row.column_dump()
+        data = row.data_dump()
         data = handle_data_uuid(data, engine)
 
         logg.debug(f"Inserting data - column dump: {data}")

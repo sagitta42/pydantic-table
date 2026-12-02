@@ -1,12 +1,10 @@
-from datetime import datetime, date
 from typing import Any, Self, Type, TypeVar
-import uuid
 
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, TypeAdapter, model_validator
 
 from pydantic_table.logger import logg
 from pydantic_table.table_model.exceptions import PydanticTableColumnError
-from pydantic_table.table_model.field import ColumnFieldInfo
+from pydantic_table.table_model.field import ColumnFieldInfo, get_dummy_value
 from pydantic_table.table_model.internal_attr import InternalAttr
 from pydantic_table.table_model.meta import TableMeta
 from pydantic_table.utils import list_as_str
@@ -30,22 +28,25 @@ class TableModel(BaseModel, metaclass=TableMeta):
 
     @property
     def extra_data(self) -> dict[str, Any]:
-        ret = self.__dict__[InternalAttr.extra]
+        ret = self.__dict__[InternalAttr.extra] | self.__dict__[InternalAttr.mismatch]
         return ret
 
     def column_dump(self, **kwargs) -> dict[str, Any]:
         """
-        Column dump.
+        Data stored in model columns.
 
         Model dump of column present in row:
             - exclude internal attributes (non-columns)
             - exclude missing columns
+            - exclude mismatched columns
 
         Columns can be further excluded via exclude={name: True} in **kwargs.
-        Missing columns cannot be re-included with exclude={name:False}.
+        Missing or mismatched columns cannot be re-included with exclude={name:False}.
         """
         exclude_args = {key: True for key in InternalAttr}
-        exclude_args |= {col_name: True for col_name in self.missing_columns}
+        exclude_args |= {
+            col_name: True for col_name in self.missing_columns + self.mismatch_columns
+        }
 
         if not "exclude" in kwargs:
             kwargs["exclude"] = {}
@@ -56,7 +57,7 @@ class TableModel(BaseModel, metaclass=TableMeta):
 
     def data_dump(self, **kwargs) -> dict[str, Any]:
         """
-        Actual data stored in row including extra columns.
+        Actual data stored in row including extra and mismatched columns.
         """
         ret = self.column_dump(**kwargs) | self.extra_data
         return ret
@@ -64,6 +65,11 @@ class TableModel(BaseModel, metaclass=TableMeta):
     @property
     def missing_columns(self) -> list[str]:
         ret = self.__dict__[InternalAttr.missing]
+        return ret
+
+    @property
+    def mismatch_columns(self) -> list[str]:
+        ret = list(self.__dict__[InternalAttr.mismatch].keys())
         return ret
 
     def get(self, column: str) -> Any:
@@ -137,6 +143,8 @@ class TableModel(BaseModel, metaclass=TableMeta):
     def catch_missing(cls, data):
         """
         Catch missing columns and set dummy or default values.
+
+        Check if a missing column was removed due to being a mismatched column.
         Register missing columns to be ignored in column dump.
         """
         ret = data.copy()
@@ -145,19 +153,16 @@ class TableModel(BaseModel, metaclass=TableMeta):
         columns = cls.column_fields()
 
         for column_name, column_info in columns.items():
-            if column_name not in data and column_info.is_required():
+            if (
+                column_name not in data
+                and column_name not in data.get(InternalAttr.mismatch, {})
+                and column_info.is_required()
+            ):
                 logg.debug(
                     f"- column '{column_name}' missing in given data and has no default"
                 )
-                col_type = column_info.get_type()
-                if col_type is date or col_type is datetime:
-                    dummy_value = datetime.now().date()
-                elif col_type is uuid.UUID:
-                    dummy_value = uuid.uuid4()
-                else:
-                    dummy_value = col_type()
 
-                ret[column_name] = dummy_value
+                ret[column_name] = get_dummy_value(column_info)
                 ret[InternalAttr.missing].append(column_name)
 
         logg.debug(f"--> Catch missing columns: {ret}")
@@ -167,6 +172,7 @@ class TableModel(BaseModel, metaclass=TableMeta):
     def catch_extra(cls, data):
         """
         Catch extra columns and store their values.
+
         Register extra column values to be used at insert when needed.
         """
         ret = data.copy()
@@ -177,12 +183,37 @@ class TableModel(BaseModel, metaclass=TableMeta):
         for column_name in data:
             if column_name in InternalAttr:
                 continue
-            
+
             if not column_name in columns:
                 logg.debug(f"- extra column '{column_name}' not in table")
                 ret[InternalAttr.extra][column_name] = ret.pop(column_name)
 
         logg.debug(f"--> Catch extra columns: {ret}")
+        return ret
+
+    @model_validator(mode="before")
+    def catch_mismatch(cls, data):
+        """
+        Catch mismatching columns and store their values.
+
+        Register columns mismatching their type to be used at insert when needed.
+        Effectively delays validation of mismatching fields.
+        """
+        ret = data.copy()
+        ret[InternalAttr.mismatch] = {}
+
+        columns = cls.column_fields()
+        for column_name, column_info in columns.items():
+            if column_name in data:
+                try:
+                    TypeAdapter(column_info.annotation).validate_python(
+                        data[column_name]
+                    )
+                except:
+                    ret[InternalAttr.mismatch][column_name] = ret.pop(column_name)
+                    ret[column_name] = get_dummy_value(column_info)
+
+        logg.debug(f"--> Catch mismatch columns: {ret}")
         return ret
 
 

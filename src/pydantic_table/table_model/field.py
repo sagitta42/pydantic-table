@@ -1,5 +1,7 @@
+from datetime import date, datetime
 from types import UnionType
 from typing import Any, Union, Unpack, get_args, get_origin
+import uuid
 
 from pydantic import Field
 from pydantic.fields import FieldInfo
@@ -87,3 +89,15 @@ def ColumnField(
 ) -> Any:
     field_info = Field(**kwargs)
     return ColumnFieldInfo.from_field_info(field_info, primary_key=primary_key)
+
+
+def get_dummy_value(column_info: ColumnFieldInfo) -> Any:
+    col_type = column_info.get_type()
+    if col_type is date or col_type is datetime:
+        ret = datetime.now().date()
+    elif col_type is uuid.UUID:
+        ret = uuid.uuid4()
+    else:
+        ret = col_type()
+
+    return ret

@@ -67,6 +67,7 @@ class TableMeta(ModelMetaclass):
         mcs._add_field_namespace_info(namespace, InternalAttr.table_name, table_name)
         mcs._add_field_namespace_info(namespace, InternalAttr.missing, [])
         mcs._add_field_namespace_info(namespace, InternalAttr.extra, {})
+        mcs._add_field_namespace_info(namespace, InternalAttr.mismatch, {})
 
         logg.debug(namespace)
         cls = super().__new__(mcs, name, bases, namespace, **kwds)
