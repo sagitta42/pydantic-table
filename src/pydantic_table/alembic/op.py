@@ -23,12 +23,15 @@ def create_table(
     foreign_keys: dict[str, str] = {},
 ):
     """
+    Create table based on given TableModel.
+
+    Args:
+        primary_keys (list[str]): list of primary key column names
+        foreign_keys (dict[str, str]): dictionary mapping {"column_name": "foreign_table.column"}
+
     Invoke alembic create table based on provided TableModel schema.
-
-    primary_keys (list[str]): list of primary key column names
-    foreign_keys (dict[str, str]): dictionary mapping {"column_name": "foreign_table.column"}
-
     Column names must correspond to TableModel field names.
+    Archive table schema after creation to be used at create calls after downgrades.
     """
     archive = Archive()
     if archive.file_exists:
@@ -48,39 +51,18 @@ def create_table(
     ]
 
     op.create_table(table.table_name(), *sa_columns)
+    archive.archive_table_model_schema(table)
 
 
 def drop_table(table: Type[TableModel]):
     """
-    Invoke alembic drop table based on provided TableModel schema.
+    Drop table corresponding to given TableModel.
 
-    If detect extra columns or missing columns i.e. any schema change,
-        archive table schema.
+    Invoke alembic drop table based on provided TableModel schema.
+    Archive table schema to be used at next table create.
     """
     sa_table = sap.Table(table, autoload_with=op.get_bind())
-    # TODO: mutual set difference
-    # TODO: detect any schema change in column info (changed default, changed nullability or primary)
-    new_columns = [
-        col_name
-        for col_name in sa_table.c.keys()
-        if not col_name in table.column_fields()
-    ]
-    model_has_new_columns = len(new_columns) > 0
-    missing_columns = [
-        col_name
-        for col_name in table.column_fields()
-        if col_name not in sa_table.c.keys()
-    ]
-    model_is_missing_columns = len(missing_columns) > 0
-    if model_has_new_columns or model_is_missing_columns:
-        logg.debug(
-            f"New columns (not in table, is in TableModel): {list_as_str(new_columns)}"
-        )
-        logg.debug(
-            f"Missing columns (in table, not in TableModel): {list_as_str(missing_columns)}"
-        )
-        Archive().archive_table_model(sa_table)
-
+    Archive().archive_sa_table_schema(sa_table)
     op.drop_table(table.table_name())
 
 
@@ -153,7 +135,7 @@ def add_column(
 
     logg.info("...adding column")
     with op.batch_alter_table(table.table_name()) as batch_op:
-        batch_op.add_column(sa_column)     
+        batch_op.add_column(sa_column)
 
     if len(data_list) > 0:
         logg.info("...adding data")
@@ -174,9 +156,6 @@ def add_column(
         logg.info("...changing column back to nullable=false")
         with op.batch_alter_table(table.table_name()) as batch_op:
             batch_op.alter_column(name, nullable=False, existing_type=sa_column.type)
-
-
-
 
 
 def drop_column(table: Type[TableModel], name: str):

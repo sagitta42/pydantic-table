@@ -36,7 +36,7 @@ class Archive:
     def file_exists(self) -> bool:
         return self._archive_file.exists()
 
-    def archive_table_model(self, sa_table: sa.Table):
+    def archive_sa_table_schema(self, sa_table: sa.Table):
         """
         Archive table schema.
         """
@@ -51,6 +51,13 @@ class Archive:
 
         archive_dict = {sa_table.name: table_dict}
         self._save_archive_dict(archive_dict)
+
+    def archive_table_model_schema(self, table_model: Type[TableModel]):
+        """
+        Archive table schema.
+        """
+        sa_table = sap.Table(table_model)
+        self.archive_sa_table_schema(sa_table)
 
     def read_column_fields(self, table_name: str) -> dict[str, ColumnFieldInfo]:
         """
