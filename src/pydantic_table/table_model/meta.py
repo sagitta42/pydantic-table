@@ -69,10 +69,16 @@ class TableMeta(ModelMetaclass):
         #     ]
         # )
 
+        final_annotations = {}
+
+        for base in bases:
+            base_annotations = base.__dict__.get("__annotations__", {})
+            final_annotations |= mcs._extend_annotations(base_annotations)
+
         annotations = namespace.get("__annotations__", {})
-        for field_name, ann in annotations.items():
-            annotations[field_name] = Union[ann, _PydanticTableUndefinedType]
-        namespace["__annotations__"] = annotations
+        final_annotations |= mcs._extend_annotations(annotations)
+
+        namespace["__annotations__"] = final_annotations
 
         mcs._add_field_namespace_info(namespace, InternalAttr.table_name, table_name)
         mcs._add_field_namespace_info(namespace, InternalAttr.missing, [])
@@ -118,4 +124,22 @@ class TableMeta(ModelMetaclass):
                 default=parameter, description=AttrDescription.from_attr(field_name)
             ),
         }
+        return ret
+
+    @classmethod
+    def _extend_annotations(mcs, annotations: dict[str, Any]) -> dict[str, Any]:
+        """
+        Extend column field annotations to include PydanticTableUndefined.
+        """
+        ret = annotations.copy()
+
+        for field_name, ann in ret.items():
+            if field_name in InternalAttr.values():
+                continue
+
+            if field_name.startswith("_"):
+                continue
+
+            ret[field_name] = Union[ann, _PydanticTableUndefinedType]
+
         return ret
