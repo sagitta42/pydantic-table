@@ -16,6 +16,8 @@ def Table(
 
     Declare UUID columns explicitly to avoid potential issues with
         how each dialect interprets UUID type.
+    During the check above make sure that the table column type is UUID-like
+        (UUID or string) to account for schema changes.
     """
     metadata = sa.MetaData()
 
@@ -25,11 +27,14 @@ def Table(
         [
             sap.Column(col_name, col_info, dialect=autoload_with.dialect.name)
             for col_name, col_info in table.column_fields().items()
-            if col_info.get_type() is UUID and col_name in table_auto.c
+            if col_info.get_type() is UUID
+            and col_name in table_auto.c
+            and type(table_auto.c[col_name].type) in [sa.Uuid, sa.String]
         ]
         if autoload_with is not None
         else []
     )
+
     ret = sa.Table(
         table.table_name(),
         metadata,
