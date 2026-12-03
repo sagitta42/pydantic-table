@@ -162,15 +162,16 @@ def add_column(
             batch_op.alter_column(name, nullable=False, existing_type=sa_column.type)
 
 
-def drop_column(table: Type[TableModel], name: str):
+def drop_column(table: Type[TableModel], name: str, archive: bool = True):
     """
     Drop column.
 
     Drop column from the table.
-    Archive column if not present in TableModel anymore
+    By default, archive column if not present in TableModel anymore
         (schema update removes column)
+    Provide archive=False to not archive (e.g. temporary column)
     """
-    if name not in table.column_fields():
+    if archive and name not in table.column_fields():
         Archive().archive_column_info(table, name)
 
     op.drop_column(table.table_name(), name)
