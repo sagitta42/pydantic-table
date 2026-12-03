@@ -15,7 +15,7 @@ from pydantic_table.logger import logg
 import pydantic_table.sqlalchemy as sap
 
 from pydantic_table.table_model.model import T_TableModel, TableModel
-from pydantic_table.utils import dict_as_str, handle_data_uuid, list_as_str
+from pydantic_table.utils import ProgressBar, dict_as_str, handle_data_uuid, list_as_str
 
 
 def create_table(
@@ -90,11 +90,11 @@ def add_column(
 
     Given name must be present in table column fields or in archive.
     Otherwise column type must be provided separately.
-    Fill column with given data; otherwise initialize to column default (must be present).
+    Fill column with given data if any; otherwise initialize to column default (must be present).
 
     In case column is not nullable, no default, and data is given:
         - create column first as nullable to prevent crash
-        - add given column data (use other columns for condition)
+        - add given column data (use primary keys or other columns in data for condition)
         - set column back to nullable
     """
 
@@ -167,6 +167,9 @@ def add_column(
             condition_cols.remove(name)
 
         logg.debug(f"Condition columns: {condition_cols}")
+        progress_bar = ProgressBar(
+            total=len(data_list), desc="Adding data", unit="entry"
+        )
         for row in data_list:
             logg.debug(f"Adding data row - {row}")
             row_data = row.column_dump() if isinstance(row, TableModel) else row
@@ -175,6 +178,8 @@ def add_column(
             condition_data = {col: row_data[col] for col in condition_cols}
 
             update_where(table, values={name: row_data.pop(name)}, **condition_data)
+            progress_bar.update()
+        progress_bar.close()
 
     if not column_info.nullable and column_info.is_required():
         logg.info("...changing column back to nullable=false")
