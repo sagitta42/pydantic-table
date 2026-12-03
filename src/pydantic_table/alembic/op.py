@@ -50,8 +50,9 @@ def create_table(
         for name, column_info in column_fields.items()
     ]
 
-    op.create_table(table.table_name(), *sa_columns)
-    archive.archive_table_model_schema(table)
+    sa_table = op.create_table(table.table_name(), *sa_columns)
+    logg.debug(sa_table)
+    archive.archive_sa_table_schema(sa_table)
 
 
 def drop_table(table: Type[TableModel]):

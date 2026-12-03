@@ -1,7 +1,8 @@
 import json
 import os
 from pathlib import Path
-from typing import Any, Type
+# NOTE: Optional import needed for annotation eval
+from typing import Any, Type, Optional
 
 import inspect
 
@@ -124,7 +125,7 @@ class Archive:
         """
         column_info = sap.ColumnFieldInfo(column)
         ret = column_info.as_dict()
-        ret["annotation"] = ret["annotation"].__name__
+        ret["annotation"] = column_info.get_str_annotation()
         return ret
 
     def _build_column_info(self, column_info: dict) -> ColumnFieldInfo:

@@ -71,6 +71,19 @@ class ColumnFieldInfo(FieldInfo):  # type: ignore[misc]
         assert len(real_types) == 1
         return real_types[0]
 
+    def get_str_annotation(self) -> str:
+        """
+        Get string annotation of type.
+
+        Simple: "str"
+        Union: "Optional[str]"
+        """
+        col_type = self.get_type()
+        ret = col_type.__name__
+        if self.nullable:
+            ret = f"Optional[{ret}]"
+        return ret
+
     def _get_types(self) -> list[type]:
         # TODO: validator
         assert self.annotation is not None
