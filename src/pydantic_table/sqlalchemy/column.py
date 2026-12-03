@@ -55,7 +55,13 @@ def Column(
     column_info: pt_field.ColumnFieldInfo,
     foreign_key: str | None = None,
     dialect: str | None = None,
+    column_type: type | None = None,
 ) -> sa.Column:
+    """
+    Create SQLAlchemy Column based on ColumnFieldInfo.
+
+    column_type overrides column field info type.
+    """
     foreign_key_args = []
     if foreign_key is not None:
         sa_foreign_key = sa.ForeignKey(
@@ -66,7 +72,7 @@ def Column(
 
     default = None if column_info.is_required() else column_info.default
 
-    col_type = column_info.get_type()
+    col_type = column_type or column_info.get_type()
     server_default = (
         sa.true() if default else sa.false() if col_type is bool else default
     )

@@ -81,6 +81,7 @@ def update_where(table: Type[TableModel], values: dict[str, Any], **kwargs):
 def add_column(
     table: Type[TableModel],
     name: str,
+    column_type: type | None = None,
     data: list[TableModel] | TableModel | list[dict] | dict = [],
     foreign_key: str | None = None,
 ):
@@ -88,6 +89,7 @@ def add_column(
     Add column to table.
 
     Given name must be present in table column fields or in archive.
+    Otherwise column type must be provided separately.
     Fill column with given data; otherwise initialize to column default (must be present).
 
     In case column is not nullable, no default, and data is given:
@@ -95,6 +97,18 @@ def add_column(
         - add given column data (use other columns for condition)
         - set column back to nullable
     """
+
+    if column_type is not None and name in table.column_fields():
+        schema_type = table.column_fields()[name].get_type()
+        logg.warning(
+            f"Column {name} present in schema of {table.table_info()} with type {schema_type} but column type was given as {column_type}; overwriting schema type"
+        )
+
+    if name not in table.column_fields() and column_type is None:
+        raise PydanticTableAlembicException(
+            f"Column {name} not present in schema of {table.table_info()}! Provide column_type explicitly to add column"
+        )
+
     archive = Archive()
     if archive.file_exists:
         try:
@@ -108,10 +122,16 @@ def add_column(
 
     conn = op.get_bind()
     sa_column = sap.Column(
-        name, column_info, foreign_key=foreign_key, dialect=conn.dialect.name
+        name,
+        column_info,
+        foreign_key=foreign_key,
+        dialect=conn.dialect.name,
+        column_type=column_type,
     )
 
-    logg.debug(f"Adding column - column info: {column_info}")
+    logg.debug(
+        f"Adding column - column info: {column_info} - extra column type {column_type}"
+    )
     logg.debug(
         f"default={column_info.default} default factory={column_info.default_factory} required={column_info.is_required()}"
     )
