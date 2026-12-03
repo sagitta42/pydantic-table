@@ -113,7 +113,7 @@ def add_column(
     archive = Archive()
     if archive.file_exists:
         try:
-            column_info = archive.read_column_info(name)
+            column_info = archive.read_column_info(name, table_name=table.table_name())
         except ArchiveException:
             raise PydanticTableAlembicException(
                 f"Column {name} not present in table {table.table_info()} or in archive! Cannot add."

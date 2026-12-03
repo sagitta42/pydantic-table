@@ -122,18 +122,27 @@ class Archive:
 
         self._save_archive_dict(archive_dict)
 
-    def read_column_info(self, column: str) -> ColumnFieldInfo:
+    def read_column_info(
+        self, column: str, table_name: str | None = None
+    ) -> ColumnFieldInfo:
         """
         Get column schema from archive
         """
-        column_dict = self._check_and_load_file_content(content=column)
+        if table_name is None:
+            column_dict = self._check_and_load_file_content(content=column)
+        else:
+            table_dict = self._check_and_load_file_content(content=table_name)
+            column_dict = table_dict[column]
 
-        if not "info" in column_dict:
-            raise ArchiveException(
-                f"Field 'info' not found for column {column} in archive file {self._archive_file}!"
-            )
+        # FIXME: recall what this was for and why different from full table schema
+        if table_name is None:
+            if not "info" in column_dict:
+                raise ArchiveException(
+                    f"Field 'info' not found for column {column} in archive file {self._archive_file}!"
+                )
+            column_dict = column_dict["info"]
 
-        ret = self._build_column_info(column_dict["info"])
+        ret = self._build_column_info(column_dict)
         return ret
 
     def _build_column_info_dict(self, column: sa.Column) -> dict[str, Any]:
