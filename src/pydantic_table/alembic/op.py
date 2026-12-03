@@ -197,11 +197,14 @@ def drop_column(table: Type[TableModel], name: str, archive: bool = True):
     op.drop_column(table.table_name(), name)
 
 
-def insert(rows: T_TableModel | list[T_TableModel]):
+def insert(
+    rows: T_TableModel | list[T_TableModel] | dict | list[dict],
+    table_model: Type[TableModel] | None = None,
+):
     """
     Insert given row(s) to the table corresponding to its schema.
 
-    Read table based on table name.
+    Read table based on table model.
     Invoke alembic execute() of table insert() with model dump.
     Convert UUID type data into string if SQLite driver is used.
 
@@ -217,33 +220,55 @@ def insert(rows: T_TableModel | list[T_TableModel]):
         - if present in table, include (past/future schema change added/dropped this column)
         - if not present in table, raise error (non-existing columns were given)
     """
-    row_list = rows if isinstance(rows, list) else [rows]
     engine = op.get_bind()
-    table = sap.Table(row_list[0].table, autoload_with=engine)
 
-    for row in row_list:
-        for col_name in row.missing_columns:
-            if col_name in table.c:
-                raise PydanticTableAlembicException(
-                    f"Row given for table {row.table_name()} is missing column {col_name}!"
-                )
+    row_list = rows if isinstance(rows, list) else [rows]
+    row0 = row_list[0]
+    rows_are_model = isinstance(row0, TableModel)
+    if rows_are_model:
+        if table_model is not None and type(row0) is not table_model:
+            raise PydanticTableAlembicException(
+                f"Rows of model {row0.__class__.table_info()} were given but table model {table_model.table_info()} was provided! Cannot insert due to inconsistency."
+            )
+        schema_model = row0.__class__
+    else:
+        if table_model is None:
+            raise PydanticTableAlembicException(
+                f"Provide table model info if using dict row(s) to insert!"
+            )
+        schema_model = table_model
 
-        data = row.data_dump()
-        data = handle_data_uuid(data, engine)
+    table = sap.Table(schema_model, autoload_with=engine)
 
-        logg.debug(f"Inserting data - column dump: {data}")
-        data = {col: val for col, val in data.items() if col in table.c}
-        logg.debug(f"Inserting data - only columns in table: {data}")
+    if rows_are_model:
+        data_to_insert = []
 
-        for col_name, col_value in row.extra_data.items():
-            if col_name not in table.c:
-                raise PydanticTableAlembicException(
-                    f"Row given for table {row.table_info()} has extra column {col_name}!"
-                )
-            data[col_name] = col_value
+        for row in row_list:
+            for col_name in row.missing_columns:
+                if col_name in table.c:
+                    raise PydanticTableAlembicException(
+                        f"Row given for table {row.table_name()} is missing column {col_name}!"
+                    )
 
-        logg.debug(f"Inserting data + extra columns: {data}")
-        op.execute(table.insert().values(data))
+            data = row.data_dump()
+            data = handle_data_uuid(data, engine)
+
+            logg.debug(f"Inserting data - column dump: {data}")
+            data = {col: val for col, val in data.items() if col in table.c}
+            logg.debug(f"Inserting data - only columns in table: {data}")
+
+            for col_name, col_value in row.extra_data.items():
+                if col_name not in table.c:
+                    raise PydanticTableAlembicException(
+                        f"Row given for table {row.table_info()} has extra column {col_name}!"
+                    )
+                data[col_name] = col_value
+
+            data_to_insert.append(data)
+    else:
+        data_to_insert = [handle_data_uuid(data, engine) for data in row_list]
+
+    op.execute(table.insert().values(data_to_insert))
 
 
 def delete_where(table: Type[TableModel], **kwargs):
