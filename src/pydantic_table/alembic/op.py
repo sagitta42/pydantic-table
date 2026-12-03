@@ -15,7 +15,7 @@ from pydantic_table.logger import logg
 import pydantic_table.sqlalchemy as sap
 
 from pydantic_table.table_model.model import T_TableModel, TableModel
-from pydantic_table.utils import ProgressBar, dict_as_str, handle_data_uuid, list_as_str
+from pydantic_table.utils import ProgressBar, dict_as_str, handle_data_uuid
 
 
 def create_table(
@@ -135,6 +135,7 @@ def add_column(
     logg.debug(
         f"default={column_info.default} default factory={column_info.default_factory} required={column_info.is_required()}"
     )
+
     data_list = data if isinstance(data, list) else [data]
     # is required = neither default nor default factory are defined
     if not column_info.nullable and column_info.is_required():
@@ -167,19 +168,36 @@ def add_column(
             condition_cols.remove(name)
 
         logg.debug(f"Condition columns: {condition_cols}")
-        progress_bar = ProgressBar(
-            total=len(data_list), desc="Adding data", unit="entry"
-        )
-        for row in data_list:
-            logg.debug(f"Adding data row - {row}")
-            row_data = row.column_dump() if isinstance(row, TableModel) else row
-            row_data = handle_data_uuid(row_data, op.get_bind())
-            logg.debug(f"Column dump - {row_data}")
-            condition_data = {col: row_data[col] for col in condition_cols}
 
-            update_where(table, values={name: row_data.pop(name)}, **condition_data)
+        # TODO: optimize performance
+        logg.info("......collecting update parameters")
+        progress_bar = ProgressBar(total=len(data_list), unit="entry")
+        update_info = []
+        for row in data_list:
+            logg.debug(f"Data row - {row}")
+            row_data = row.data_dump() if isinstance(row, TableModel) else row
+            row_data = handle_data_uuid(row_data, conn)
+            logg.debug(f"Data dump - {row_data}")
+            condition_data = {col: row_data[col] for col in condition_cols}
+            update_info.append({name: row_data[name]} | condition_data)
             progress_bar.update()
         progress_bar.close()
+
+        sa_table = sap.Table(table, autoload_with=conn)
+        update_statement = (
+            sa_table.update()
+            .where(
+                *[sa_table.c[col] == sa.bindparam(f"b_{col}") for col in condition_cols]
+            )
+            .values({name: sa.bindparam("b_value")})
+        )
+        update_params = []
+        for update_data in update_info:
+            update_item = {f"b_{col}": update_data[col] for col in condition_cols}
+            update_item["b_value"] = update_data[name]
+            update_params.append(update_item)
+
+        conn.execute(update_statement, update_params)
 
     if not column_info.nullable and column_info.is_required():
         logg.info("...changing column back to nullable=false")
