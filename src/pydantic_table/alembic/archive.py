@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+
 # NOTE: Optional import needed for annotation eval
 from typing import Any, Type, Optional
 
@@ -20,16 +21,32 @@ SAVE_DATA = False
 
 
 class Archive:
-    def __init__(self) -> None:
-        self._revision_filepath = self._get_revision_filepath()
+    def __init__(
+        self, filepath: Path | None = None, archive_filename: str | None = None
+    ) -> None:
+        # FIXME: improve
+        if filepath is None:
+            self._revision_filepath = self._get_revision_filepath()
+            versions = self._revision_filepath.parent
+            path_to_archive = versions
+        else:
+            self._revision_filepath = None
+            path_to_archive = filepath
 
-        versions = self._revision_filepath.parent
-        self._dir = versions / ".archive"
+        self._dir = path_to_archive / ".archive"
 
         if not self._dir.exists():
             os.makedirs(self._dir)
 
-        revision_filename = Path(self._revision_filepath).stem
+        if self._revision_filepath is None:
+            if archive_filename is None:
+                raise ArchiveException(
+                    "If using manual path to archive, provide archive filename!"
+                )
+            revision_filename = archive_filename
+        else:
+            revision_filename = Path(self._revision_filepath).stem
+
         self._archive_file = self._dir / f"{revision_filename}.json"
         logg.debug(f"archive file: {self._archive_file}")
 
