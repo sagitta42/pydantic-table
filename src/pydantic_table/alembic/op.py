@@ -81,7 +81,7 @@ def update_where(table: Type[TableModel], values: dict[str, Any], **kwargs):
 def add_column(
     table: Type[TableModel],
     name: str,
-    data: list[TableModel] | TableModel = [],
+    data: list[TableModel] | TableModel | list[dict] | dict = [],
     foreign_key: str | None = None,
 ):
     """
@@ -139,13 +139,17 @@ def add_column(
 
     if len(data_list) > 0:
         logg.info("...adding data")
-        condition_cols = (
-            data_list[0].primary_keys() or data_list[0].column_fields().keys()
-        )
+        data0 = data_list[0]
+        if isinstance(data0, TableModel):
+            condition_cols = data0.primary_keys() or data0.column_fields().keys()
+        else:
+            condition_cols = list(data0.keys())
+            condition_cols.remove(name)
+
         logg.debug(f"Condition columns: {condition_cols}")
         for row in data_list:
             logg.debug(f"Adding data row - {row}")
-            row_data = row.column_dump()
+            row_data = row.column_dump() if isinstance(row, TableModel) else row
             row_data = handle_data_uuid(row_data, op.get_bind())
             logg.debug(f"Column dump - {row_data}")
             condition_data = {col: row_data[col] for col in condition_cols}
