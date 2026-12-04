@@ -83,20 +83,26 @@ def add_column(
     table: Type[TableModel],
     name: str,
     column_type: type | None = None,
-    data: list[TableModel] | TableModel | list[dict] | dict = [],
+    data: list[TableModel] | TableModel | list[dict[str, Any]] | dict[str, Any] = [],
     foreign_key: str | None = None,
 ):
     """
     Add column to table.
 
-    Given name must be present in table column fields or in archive.
-    Otherwise column type must be provided separately.
-    Fill column with given data if any; otherwise initialize to column default (must be present).
+    Given name must be present in table column fields or in archive for schema information.
+    In other words, pydantic-table alembic adaptor adds new column based on detected schema update
+        rather than a simple column add (for this operation alembic can be used directly)
+    Otherwise column type must be provided separately to handle special cases.
 
-    In case column is not nullable, no default, and data is given:
-        - create column first as nullable to prevent crash
-        - add given column data (use primary keys or other columns in data for condition)
-        - set column back to nullable
+    Use direct dict format data or extract data from given TableModel instance(s) via data_dump().
+    Handle UUID values based on SQL dialect used.
+    
+    Fill column with given data if any; otherwise initialize to column default or None if column is nullable
+    (default must be defined if no data or column must be nullable).
+    Other columns in data are used for the where() condition.
+
+    In case column is not nullable and has no default, create column as nullable first to prevent crash,
+        and set it back to nullable after data is added.
     """
 
     if column_type is not None and name in table.column_fields():
@@ -161,28 +167,18 @@ def add_column(
 
     if len(data_list) > 0:
         logg.info("...adding data")
+
         data0 = data_list[0]
-        if isinstance(data0, TableModel):
-            condition_cols = data0.primary_keys() or data0.column_fields().keys()
-        else:
-            condition_cols = list(data0.keys())
-            condition_cols.remove(name)
 
-        logg.debug(f"Condition columns: {condition_cols}")
+        dict_data: list[dict[str, Any]] = (
+            [row.data_dump() for row in data_list]
+            if isinstance(data0, TableModel)
+            else data_list
+        )
+        condition_cols = list(dict_data[0].keys())
+        condition_cols.remove(name)
 
-        # TODO: optimize performance
-        logg.info("......collecting update parameters")
-        progress_bar = ProgressBar(total=len(data_list), unit="entry")
-        update_info = []
-        for row in data_list:
-            logg.debug(f"Data row - {row}")
-            row_data = row.data_dump() if isinstance(row, TableModel) else row
-            row_data = handle_data_uuid(row_data, conn)
-            logg.debug(f"Data dump - {row_data}")
-            condition_data = {col: row_data[col] for col in condition_cols}
-            update_info.append({name: row_data[name]} | condition_data)
-            progress_bar.update()
-        progress_bar.close()
+        dict_data = [handle_data_uuid(row_data, conn) for row_data in dict_data]
 
         sa_table = sap.Table(table, autoload_with=conn)
         update_statement = (
@@ -193,9 +189,11 @@ def add_column(
             .values({name: sa.bindparam("b_value")})
         )
         update_params = []
-        for update_data in update_info:
-            update_item = {f"b_{col}": update_data[col] for col in condition_cols}
-            update_item["b_value"] = update_data[name]
+
+        for row_data in dict_data:
+            update_item = {"b_value": row_data.pop(name)}
+            for col, value in row_data.items():
+                update_item[f"b_{col}"] = value
             update_params.append(update_item)
 
         conn.execute(update_statement, update_params)
