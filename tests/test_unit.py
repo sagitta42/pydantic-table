@@ -1,6 +1,7 @@
+from datetime import datetime
 import json
 
-from pydantic import Field, TypeAdapter
+from pydantic import BaseModel, Field, TypeAdapter
 
 from examples.models import ExampleTable
 from pydantic_table.logger import logg
@@ -79,3 +80,16 @@ def test_inherit():
 
     child = ChildModel(id=1, name="foo")
     logg.debug(child)
+
+
+def test_nested():
+    class NestedModel(BaseModel):
+        table_model: ExampleTable | list[ExampleTable]
+
+    timestamp_now = datetime.now()
+    data = [
+        {"id": 42, "name": "Alice", "value": None, "mydatetime": timestamp_now},
+        {"id": 67, "name": "Bob", "value": 1.618, "mydatetime": timestamp_now},
+    ]
+    nested_model = NestedModel(**{"table_model": data})
+    logg.debug(nested_model)

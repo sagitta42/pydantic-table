@@ -147,6 +147,9 @@ class TableModel(BaseModel, metaclass=TableMeta):
         Check if a missing column was removed due to being a mismatched column.
         Register missing columns to be ignored in column dump.
         """
+        if not isinstance(data, dict):
+            return data
+                
         ret = data.copy()
         ret[InternalAttr.missing] = []
 
@@ -175,6 +178,9 @@ class TableModel(BaseModel, metaclass=TableMeta):
 
         Register extra column values to be used at insert when needed.
         """
+        if not isinstance(data, dict):
+            return data
+
         ret = data.copy()
         ret[InternalAttr.extra] = {}
 
@@ -199,6 +205,9 @@ class TableModel(BaseModel, metaclass=TableMeta):
         Register columns mismatching their type to be used at insert when needed.
         Effectively delays validation of mismatching fields.
         """
+        if not isinstance(data, dict):
+            return data
+        
         ret = data.copy()
         ret[InternalAttr.mismatch] = {}
 
